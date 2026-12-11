@@ -30,11 +30,19 @@ The **LangGraph run inspector** appears after a search. Select a step to see wha
 
 Automated tests cover provider failover, scoring and retry branches, and API validation. They use simulated dependencies and run without real API keys.
 
+- LangSmith tracing is enabled for the running agent through `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT`. Each search that runs the graph can be recorded in the `videopick` project. A cached response can skip graph execution. [LangGraph tracing documentation](https://docs.langchain.com/langsmith/trace-with-langgraph)
+
 ## 3. Current status
 
 A real YouTube search has worked from the local website through the API and agent with only YouTube access configured. The live result returned a recorded sequence of LangGraph steps. Local service health checks, search history persistence, the agent and API test suites, and the frontend lint and build have been verified.
 
 The running service reports all model providers disabled, so the result shows **Fallback (no LLM)** and uses keyword relevance. That is an expected operating mode. Live model-based ranking, a completed Jenkins pipeline run, cloud hosting, and a public share link remain unverified.
+
+LangSmith tracing has been verified. The `videopick` project contains at least one successful LangGraph run. LangSmith Studio requires a compatible Agent Server. The current Compose setup runs the VideoPick FastAPI service, so Studio is outside this setup. [LangSmith Studio documentation](https://docs.langchain.com/langsmith/studio)
+
+## Observability
+
+The built-in LangGraph run inspector appears in VideoPick after a search and shows which steps ran, how many videos passed the filters, and whether a model or keyword matching supplied relevance scores. LangSmith tracing provides a hosted dashboard for reviewing recorded searches and their execution details. When tracing is enabled, the agent sends trace data to LangSmith’s servers, which can include search inputs and workflow outputs. The in-app inspector shows the result’s recorded steps directly in VideoPick. [LangGraph tracing documentation](https://docs.langchain.com/langsmith/trace-with-langgraph)
 
 ## 4. How the best video is chosen
 
@@ -91,7 +99,7 @@ A single AWS EC2 virtual machine can run the existing Docker Compose services to
 - At the relevance step, the agent sends eligible candidates together in one batch per provider attempt. The expected response contains a list of video IDs, relevance ratings from 0 to 1, and short reasons. Only ratings that match eligible video IDs are used. Query rewriting and the optional final explanation are separate model calls.
 - A rate-limit response (HTTP 429) or quota error makes the agent try the next provider. The cooldown is 60 seconds unless the error is recognized as a daily limit, in which case it lasts until midnight UTC. MongoDB stores the cooldown.
 - `llm_used` becomes true when the agent gets at least one valid model relevance rating for an eligible candidate. If some candidates have no usable rating, they still use keyword matching.
-- The UI shows a label such as **LLM: gemini** when model relevance was used. The label reports the last successful provider for that search, which can be the provider that generated the explanation. The run inspector’s scoring step shows which provider supplied the relevance ratings. The score breakdown and ranking weights are the same in both modes.
+- The UI shows a label such as **LLM: gemini** when model relevance was used. The label reports the provider that generated the final explanation when that model call succeeds. If the app uses its built-in explanation after model scoring, the label shows the last successful relevance provider. The run inspector’s scoring step shows which provider supplied the relevance ratings. The score breakdown and ranking weights are the same in both modes.
 
 Add the chosen key and model identifier to the local `.env` file. For example, set `GEMINI_API_KEY` and `GEMINI_MODEL`, with `GEMINI_ENABLED` on. Use the corresponding `GROQ_API_KEY`, `GROQ_MODEL`, and `GROQ_ENABLED` or `NVIDIA_API_KEY`, `NVIDIA_MODEL`, and `NVIDIA_ENABLED` for those providers.
 
