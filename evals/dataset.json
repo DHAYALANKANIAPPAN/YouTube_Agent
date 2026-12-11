@@ -1,0 +1,17 @@
+[
+  {"query":"best beginner tutorial for Go concurrency","expected":["PLACEHOLDER_GO_CONCURRENCY"]},
+  {"query":"introduction to SQL joins with examples","expected":["PLACEHOLDER_SQL_JOINS"]},
+  {"query":"learn Git interactive rebase safely","expected":["PLACEHOLDER_GIT_REBASE"]},
+  {"query":"Python virtual environments for beginners","expected":["PLACEHOLDER_PYTHON_VENV"]},
+  {"query":"React state and effects introduction","expected":["PLACEHOLDER_REACT_EFFECTS"]},
+  {"query":"understand Kubernetes pods and deployments","expected":["PLACEHOLDER_KUBERNETES"]},
+  {"query":"how DNS resolution works","expected":["PLACEHOLDER_DNS"]},
+  {"query":"explain transformer attention visually","expected":["PLACEHOLDER_ATTENTION"]},
+  {"query":"beginner watercolor landscape wash tutorial","expected":["PLACEHOLDER_WATERCOLOR"]},
+  {"query":"learn to read a basic music score","expected":["PLACEHOLDER_MUSIC"]},
+  {"query":"how to take better portraits in natural light","expected":["PLACEHOLDER_PORTRAITS"]},
+  {"query":"understand Bayes theorem with examples","expected":["PLACEHOLDER_BAYES"]},
+  {"query":"history of the Apollo program documentary","expected":["PLACEHOLDER_APOLLO"]},
+  {"query":"use pivot tables to summarize data","expected":["PLACEHOLDER_PIVOT_TABLES"]},
+  {"query":"introductory tutorial on making sourdough bread","expected":["PLACEHOLDER_SOURDOUGH"]}
+]
