@@ -4,13 +4,36 @@ import { api, type HistoryItem, type ProviderStatus, type Scores, type SearchRes
 import './style.css';
 
 const examples = ['Go concurrency for beginners', 'Learn watercolor landscapes', 'Introduction to SQL joins'];
-const labels: [keyof Scores, string][] = [
-  ['relevance', 'Relevance'], ['recency', 'Recency'], ['like_ratio', 'Like ratio'],
-  ['engagement', 'Engagement'], ['duration_fit', 'Duration fit'], ['channel_signal', 'Channel signal'],
+const signals: { key: Exclude<keyof Scores, 'total'>; label: string; weight: number; rule: string }[] = [
+  { key: 'relevance', label: 'Relevance', weight: .30, rule: 'Model rating from YouTube metadata, or the share of query terms found in the title and description.' },
+  { key: 'recency', label: 'Recency', weight: .15, rule: 'Declines from full points for a new video to zero after about 10 years.' },
+  { key: 'like_ratio', label: 'Like ratio', weight: .20, rule: 'Likes divided by views. A 12% ratio earns full points.' },
+  { key: 'engagement', label: 'Engagement', weight: .15, rule: 'Views on a logarithmic scale. About 10 million views earns full points.' },
+  { key: 'duration_fit', label: 'Duration fit', weight: .10, rule: 'Full points from 8 to 45 minutes. Shorter and longer videos get fewer points.' },
+  { key: 'channel_signal', label: 'Channel signal', weight: .10, rule: 'Public subscriber count on a logarithmic scale. Missing counts earn zero.' },
+];
+const stages = [
+  ['Rewrite query', 'LangChain asks an available model for search phrases. When models are unavailable, the original query goes to YouTube.'],
+  ['Search YouTube', 'Fetch up to 10 results per phrase, deduplicate by video ID, and retrieve video and channel metadata.'],
+  ['Filter candidates', 'Require view statistics and a duration of at least two minutes. Exclude videos older than about 10 years unless the query includes “history” or “classic”. Fewer than three survivors trigger one broader search.'],
+  ['Score candidates', 'Ask a model for relevance scores in one batch when available. Use keyword overlap when a model rating is unavailable. Compute the other five signals from metadata.'],
+  ['Select and respond', 'Sort by weighted total and show the winner with up to two alternatives. Add a warning below the configured score threshold, which defaults to 35%. A cached result can bypass the workflow.'],
 ];
 const number = new Intl.NumberFormat();
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+
+function Workflow() {
+  return <details className="panel">
+    <summary>How VideoPick ranks videos</summary>
+    <p className="mt-3 text-sm muted">This map shows the LangGraph workflow. LangGraph controls the steps and retry branch. LangChain handles calls to configured models. The search uses YouTube metadata, including titles and descriptions.</p>
+    <ol className="workflow mt-4">
+      {stages.map(([name, detail]) => <li key={name}>
+        <h3>{name}</h3><p className="mt-1 text-sm muted">{detail}</p>
+      </li>)}
+    </ol>
+  </details>;
+}
 
 function Result({ result }: { result: SearchResult }) {
   const video = result.best_video;
@@ -42,10 +65,13 @@ function Result({ result }: { result: SearchResult }) {
         <div className="my-5 flex items-center justify-between border-t border-[var(--line)] pt-4">
           <h3>Score breakdown</h3><strong className="accent">{percent(scores.total)} total</strong>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-x-6">
-          {labels.map(([key, label]) => <div key={key}>
+        <p className="mb-4 text-sm muted">Multiply each signal by its weight and add the points. Displayed values are rounded.</p>
+        <div className="grid gap-4 sm:grid-cols-2 sm:gap-x-6">
+          {signals.map(({ key, label, weight, rule }) => <div key={key}>
             <div className="flex justify-between text-sm"><span>{label}</span><span className="muted">{percent(scores[key])}</span></div>
             <progress aria-label={label} value={scores[key]} max={1} />
+            <p className="text-sm accent">{percent(weight)} weight · {(scores[key] * weight * 100).toFixed(1)} points</p>
+            <p className="mt-1 text-sm muted">{rule}</p>
           </div>)}
         </div>
       </section>
@@ -153,6 +179,7 @@ function App() {
         {loading && <p className="panel" role="status"><span className="spinner" /> Searching and ranking videos…</p>}
         {error && <p className="warning" role="alert">{error}</p>}
         {result && <Result result={result} />}
+        <Workflow />
       </div>
       <aside className="space-y-4">
         <section className="panel">
