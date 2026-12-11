@@ -29,6 +29,7 @@ export interface SearchResult {
   llm_used: boolean;
   warnings: string[];
   from_cache: boolean;
+  trace: { node: string; detail: string }[];
 }
 
 export interface ProviderStatus {

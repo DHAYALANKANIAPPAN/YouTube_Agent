@@ -13,6 +13,7 @@ export const resultSchema = z.object({
   best_video: video.nullable(), scores: scores.nullable(), explanation: z.string(),
   runner_ups: z.array(z.object({ video, scores })).max(2), provider_used: z.string().nullable(),
   llm_used: z.boolean(), warnings: z.array(z.string()), from_cache: z.boolean(),
+  trace: z.array(z.object({ node: z.string(), detail: z.string() })).default([]),
 });
 const statusSchema = z.object({
   providers: z.array(z.object({

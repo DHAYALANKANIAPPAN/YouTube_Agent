@@ -21,3 +21,9 @@ async def test_graph_falls_back_and_broadens(monkeypatch) -> None:
     assert 0 <= result.scores.total <= 1
     assert youtube.search.await_count == 2
     assert "No strong match found; this is the closest option." in result.warnings
+    assert [step.node for step in result.trace] == [
+        "rewrite_query", "search_youtube", "filter_candidates", "search_youtube",
+        "filter_candidates", "score_candidates", "select_best", "weak_match", "respond",
+    ]
+    assert "Pass 2" in result.trace[3].detail
+    assert "1 used keyword relevance" in result.trace[5].detail

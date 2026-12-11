@@ -31,6 +31,11 @@ class Ranked(BaseModel):
     scores: Scores
 
 
+class RunStep(BaseModel):
+    node: str
+    detail: str
+
+
 class Result(BaseModel):
     best_video: PublicVideo | None
     scores: Scores | None
@@ -40,6 +45,7 @@ class Result(BaseModel):
     llm_used: bool
     warnings: list[str]
     from_cache: bool = False
+    trace: list[RunStep] = Field(default_factory=list)
 
 
 class Rewrites(BaseModel):
@@ -71,6 +77,7 @@ class State(TypedDict, total=False):
     provider_used: str | None
     warnings: list[str]
     attempts: int
+    trace_detail: str
 
 
 def tokens(value: str) -> set[str]:
@@ -109,9 +116,10 @@ async def run_search(query: str, youtube: YouTube, models: RunModels) -> Result:
     async def rewrite(state: State) -> State:
         try:
             result = await models.invoke_structured(prompt("Rewrite into 2–3 YouTube search phrases.", query), Rewrites)
-            return {"rewritten_queries": [item[:300] for item in result.queries if item.strip()] or [query]}
+            phrases = [item[:300] for item in result.queries if item.strip()] or [query]
+            return {"rewritten_queries": phrases, "trace_detail": f"Model: {models.provider_used}. Search phrases: {' · '.join(phrases)}"}
         except ModelsUnavailable:
-            return {"rewritten_queries": [query]}
+            return {"rewritten_queries": [query], "trace_detail": f"Used the original query: {query}"}
 
     async def search(state: State) -> State:
         attempts = state["attempts"]
@@ -123,15 +131,22 @@ async def run_search(query: str, youtube: YouTube, models: RunModels) -> Result:
             queries = [" ".join((broad or words)[:4]) or query]
         combined = {item.video_id: item for item in state.get("candidates", [])}
         combined.update((item.video_id, item) for item in await youtube.search(queries))
-        return {"candidates": list(combined.values()), "attempts": attempts + 1}
+        return {
+            "candidates": list(combined.values()), "attempts": attempts + 1,
+            "trace_detail": f"Pass {attempts + 1}: {' · '.join(queries)}. {len(combined)} unique candidates retrieved so far.",
+        }
 
     def filter_candidates(state: State) -> State:
         minimum = datetime.now(UTC).timestamp() - 3652.5 * 86400
         include_old = bool({"history", "classic"} & tokens(query))
-        return {"filtered_candidates": [
+        eligible = [
             item for item in state["candidates"]
             if item.duration_seconds >= 120 and (include_old or item.published_at.timestamp() >= minimum)
-        ]}
+        ]
+        return {
+            "filtered_candidates": eligible,
+            "trace_detail": f"{len(eligible)} of {len(state['candidates'])} candidates passed the filters.",
+        }
 
     def search_route(state: State) -> str:
         return "search_youtube" if len(state["filtered_candidates"]) < 3 and state["attempts"] < 2 else "score_candidates"
@@ -149,14 +164,20 @@ async def run_search(query: str, youtube: YouTube, models: RunModels) -> Result:
                 judgments = {item.video_id: item.relevance for item in result.items}
             except ModelsUnavailable:
                 pass
-        fallback = not bool(judgments.keys() & {video.video_id for video in candidates})
+        judged = len(judgments.keys() & {video.video_id for video in candidates})
+        fallback = judged == 0
         ranked = [Ranked(video=video, scores=score(video, query, judgments.get(video.video_id))) for video in candidates]
-        return {"scored_candidates": sorted(ranked, key=lambda item: (-item.scores.total, item.video.video_id))}
+        model_detail = f"{judged} rated by {models.provider_used}." if judged else "No model relevance ratings."
+        return {
+            "scored_candidates": sorted(ranked, key=lambda item: (-item.scores.total, item.video.video_id)),
+            "trace_detail": f"{len(ranked)} scored. {model_detail} {len(ranked) - judged} used keyword relevance.",
+        }
 
     async def select(state: State) -> State:
         ranked = state["scored_candidates"]
         if not ranked:
-            return {"best_video": None, "explanation": "No eligible videos were found."}
+            return {"best_video": None, "explanation": "No eligible videos were found.",
+                    "trace_detail": "No eligible video could be selected."}
         best = ranked[0]
         explanation = (f"{best.video.title} ranked first among {len(ranked)} eligible results with a score of "
                        f"{best.scores.total:.0%}. The ranking uses YouTube metadata and the signals shown below.")
@@ -170,19 +191,22 @@ async def run_search(query: str, youtube: YouTube, models: RunModels) -> Result:
             except ModelsUnavailable:
                 pass
         return {"best_video": best, "explanation": explanation,
-                "provider_used": None if fallback else models.provider_used}
+                "provider_used": None if fallback else models.provider_used,
+                "trace_detail": f"{best.video.title} scored {best.scores.total:.1%} and ranked first."}
 
     def threshold_route(state: State) -> str:
         best = state["best_video"]
         return "weak_match" if best and best.scores.total < threshold else "respond"
 
     def weak_match(state: State) -> State:
-        return {"warnings": [*state["warnings"], "No strong match found; this is the closest option."]}
+        return {"warnings": [*state["warnings"], "No strong match found; this is the closest option."],
+                "trace_detail": f"The top score was below the {threshold:.0%} threshold."}
 
     def respond(state: State) -> State:
         if fallback:
-            return {"warnings": [*state["warnings"], "AI ranking was unavailable. Results use metadata-based scoring."]}
-        return {}
+            return {"warnings": [*state["warnings"], "AI ranking was unavailable. Results use metadata-based scoring."],
+                    "trace_detail": "Returned the result using metadata-based relevance."}
+        return {"trace_detail": "Returned the model-assisted ranking."}
 
     graph = StateGraph(State)
     for name, node in [
@@ -198,10 +222,16 @@ async def run_search(query: str, youtube: YouTube, models: RunModels) -> Result:
     graph.add_conditional_edges("select_best", threshold_route, ["weak_match", "respond"])
     graph.add_edge("weak_match", "respond")
     graph.add_edge("respond", END)
-    output = await graph.compile().ainvoke({"user_query": query, "attempts": 0, "warnings": []})
+    output: State = {"user_query": query, "attempts": 0, "warnings": []}
+    trace = []
+    async for update in graph.compile().astream(output.copy(), stream_mode="updates"):
+        for name, changes in update.items():
+            if changes is not None:
+                output.update(changes)
+                trace.append(RunStep(node=name, detail=changes["trace_detail"]))
     best = output["best_video"]
     return Result(
         best_video=best.video if best else None, scores=best.scores if best else None,
         explanation=output["explanation"], runner_ups=output["scored_candidates"][1:3],
-        provider_used=output.get("provider_used"), llm_used=not fallback, warnings=output["warnings"],
+        provider_used=output.get("provider_used"), llm_used=not fallback, warnings=output["warnings"], trace=trace,
     )

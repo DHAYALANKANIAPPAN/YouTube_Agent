@@ -12,33 +12,39 @@ const signals: { key: Exclude<keyof Scores, 'total'>; label: string; weight: num
   { key: 'duration_fit', label: 'Duration fit', weight: .10, rule: 'Full points from 8 to 45 minutes. Shorter and longer videos get fewer points.' },
   { key: 'channel_signal', label: 'Channel signal', weight: .10, rule: 'Public subscriber count on a logarithmic scale. Missing counts earn zero.' },
 ];
-const stages = [
-  ['Rewrite query', 'LangChain asks an available model for search phrases. When models are unavailable, the original query goes to YouTube.'],
-  ['Search YouTube', 'Fetch up to 10 results per phrase, deduplicate by video ID, and retrieve video and channel metadata.'],
-  ['Filter candidates', 'Require view statistics and a duration of at least two minutes. Exclude videos older than about 10 years unless the query includes “history” or “classic”. Fewer than three survivors trigger one broader search.'],
-  ['Score candidates', 'Ask a model for relevance scores in one batch when available. Use keyword overlap when a model rating is unavailable. Compute the other five signals from metadata.'],
-  ['Select and respond', 'Sort by weighted total and show the winner with up to two alternatives. Add a warning below the configured score threshold, which defaults to 35%. A cached result can bypass the workflow.'],
-];
 const number = new Intl.NumberFormat();
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 
-function Workflow() {
-  return <details className="panel">
-    <summary>How VideoPick ranks videos</summary>
-    <p className="mt-3 text-sm muted">This map shows the LangGraph workflow. LangGraph controls the steps and retry branch. LangChain handles calls to configured models. The search uses YouTube metadata, including titles and descriptions.</p>
-    <ol className="workflow mt-4">
-      {stages.map(([name, detail]) => <li key={name}>
-        <h3>{name}</h3><p className="mt-1 text-sm muted">{detail}</p>
-      </li>)}
-    </ol>
-  </details>;
+function RunInspector({ result }: { result: SearchResult }) {
+  const [selected, setSelected] = useState(0);
+  const step = result.trace?.[selected];
+  return <section className="panel" aria-labelledby="run-heading">
+    <h2 id="run-heading">LangGraph run inspector</h2>
+    {result.from_cache && <p className="mt-2 text-sm muted">From cache. A recorded run, when available, appears below.</p>}
+    {step ? <>
+      <p className="mt-2 text-sm muted">Select a completed node to inspect its output.</p>
+      <ol className="workflow mt-4">
+        {result.trace.map(({ node }, index) => <li key={index}>
+          <button type="button" className="trace-node" aria-pressed={index === selected}
+            onClick={() => setSelected(index)}>
+            <span aria-hidden="true">{index + 1}. </span>{node.replaceAll('_', ' ')}
+          </button>
+        </li>)}
+      </ol>
+      <div className="trace-output" aria-live="polite">
+        <h3 className="font-mono text-sm accent">{step.node}</h3>
+        <p className="mt-1 break-words text-sm">{step.detail}</p>
+      </div>
+    </> : <p className="mt-2 text-sm muted">No trace was recorded for this result. Try a new search to capture one.</p>}
+  </section>;
 }
 
 function Result({ result }: { result: SearchResult }) {
   const video = result.best_video;
   const scores = result.scores;
   return <div className="space-y-5" aria-live="polite">
+    <RunInspector result={result} />
     {result.warnings.length > 0 && <ul className="warning">{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
     {video && scores ? <>
       <article className="pick">
@@ -179,7 +185,6 @@ function App() {
         {loading && <p className="panel" role="status"><span className="spinner" /> Searching and ranking videos…</p>}
         {error && <p className="warning" role="alert">{error}</p>}
         {result && <Result result={result} />}
-        <Workflow />
       </div>
       <aside className="space-y-4">
         <section className="panel">
