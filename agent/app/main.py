@@ -54,7 +54,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         await database.initialize()
         try:
             async with httpx.AsyncClient(timeout=12) as http:
-                app.state.youtube = YouTube(os.getenv("YOUTUBE_API_KEY", ""), http, database)
+                app.state.youtube = YouTube(os.getenv("YOUTUBE_API_KEY", "").strip(), http, database)
                 yield
         finally:
             if store is None:

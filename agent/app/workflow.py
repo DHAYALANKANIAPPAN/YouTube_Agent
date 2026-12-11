@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.config import WEIGHTS
 from app.llm.service import ModelsUnavailable, RunModels
-from app.youtube import Video, YouTube
+from app.youtube import PublicVideo, Video, YouTube
 
 
 class Scores(BaseModel):
@@ -27,12 +27,12 @@ class Scores(BaseModel):
 
 
 class Ranked(BaseModel):
-    video: Video
+    video: PublicVideo
     scores: Scores
 
 
 class Result(BaseModel):
-    best_video: Video | None
+    best_video: PublicVideo | None
     scores: Scores | None
     explanation: str
     runner_ups: list[Ranked]

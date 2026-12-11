@@ -8,4 +8,4 @@ ARG VITE_API_URL
 RUN npm run build
 USER node
 EXPOSE 5173
-CMD ["npm", "run", "preview", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+CMD ["npm", "run", "preview", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort", "--configLoader", "runner"]

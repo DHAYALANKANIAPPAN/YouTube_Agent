@@ -82,7 +82,7 @@ def evaluate(url: str, dataset: Path, output: Path) -> int:
 def main() -> int:
     """Parse evaluation arguments and run the selected dataset."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default=os.getenv("EVAL_AGENT_URL", "http://localhost:8000"))
+    parser.add_argument("--url", default=os.getenv("EVAL_AGENT_URL") or "http://localhost:8000")
     parser.add_argument("--dataset", type=Path, default=DIRECTORY / "dataset.json")
     parser.add_argument("--output", type=Path, default=DIRECTORY / "results.md")
     args = parser.parse_args()

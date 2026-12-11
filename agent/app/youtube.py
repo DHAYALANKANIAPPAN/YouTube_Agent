@@ -19,7 +19,7 @@ class YouTubeUnavailable(Exception):
     """YouTube metadata could not be retrieved."""
 
 
-class Video(BaseModel):
+class PublicVideo(BaseModel):
     """Public video metadata returned by the official API."""
 
     video_id: str
@@ -31,6 +31,11 @@ class Video(BaseModel):
     views: int
     likes: int
     thumbnail_url: str
+
+
+class Video(PublicVideo):
+    """Metadata used internally for ranking."""
+
     description: str = ""
     subscribers: int = 0
 
@@ -94,6 +99,10 @@ class YouTube:
         for offset in range(0, len(missing), 50):
             batch = missing[offset:offset + 50]
             rows = await self.items("videos", 1, part="snippet,statistics,contentDetails", id=",".join(batch))
+            channel_ids = list(dict.fromkeys(
+                row["snippet"]["channelId"] for row in rows if row.get("snippet", {}).get("channelId")
+            ))
+            subscribers = await self.channel_sizes(channel_ids)
             for row in rows:
                 stats = row.get("statistics", {})
                 if "viewCount" not in stats:
@@ -106,8 +115,22 @@ class YouTube:
                     views=int(stats["viewCount"]), likes=int(stats.get("likeCount", 0)),
                     thumbnail_url=snippet.get("thumbnails", {}).get("high", snippet.get("thumbnails", {}).get("default", {})).get("url", ""),
                     description=snippet.get("description", "")[:1200],
+                    subscribers=subscribers.get(snippet.get("channelId", ""), 0),
                 )
                 values[video.video_id] = video.model_dump(mode="json")
             for video_id in batch:
                 await self.store.put("youtube-video:" + video_id, values.get(video_id, False))
         return [Video.model_validate(values[video_id]) for video_id in ids if values.get(video_id)]
+
+    async def channel_sizes(self, ids: list[str]) -> dict[str, int]:
+        """Retrieve public subscriber counts when the quota allows it."""
+        if not ids:
+            return {}
+        try:
+            rows = await self.items("channels", 1, part="statistics", id=",".join(ids))
+        except (DailyCap, YouTubeUnavailable):
+            return {}
+        return {
+            row["id"]: int(row["statistics"].get("subscriberCount", 0))
+            for row in rows if row.get("statistics") and not row["statistics"].get("hiddenSubscriberCount")
+        }

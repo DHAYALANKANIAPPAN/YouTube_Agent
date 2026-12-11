@@ -18,8 +18,10 @@ async def test_cached_search_and_details() -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/search"):
             return httpx.Response(200, json={"items": [{"id": {"videoId": "test"}}] * 2})
+        if request.url.path.endswith("/channels"):
+            return httpx.Response(200, json={"items": [{"id": "demo", "statistics": {"subscriberCount": "100"}}]})
         return httpx.Response(200, json={"items": [{
-            "id": "test", "snippet": {"title": "Tutorial", "channelTitle": "Demo",
+            "id": "test", "snippet": {"title": "Tutorial", "channelTitle": "Demo", "channelId": "demo",
             "publishedAt": "2025-01-01T00:00:00Z"}, "statistics": {"viewCount": "50"},
             "contentDetails": {"duration": "PT10M"},
         }]})
@@ -31,4 +33,5 @@ async def test_cached_search_and_details() -> None:
         first = await service.search(["Tutorial"])
         assert first == await service.search([" tutorial "])
         assert len(first) == 1 and first[0].duration_seconds == 600
-        assert [call.args[1] for call in store.increment.await_args_list] == [100, 1]
+        assert [call.args[1] for call in store.increment.await_args_list] == [100, 1, 1]
+        assert first[0].subscribers == 100

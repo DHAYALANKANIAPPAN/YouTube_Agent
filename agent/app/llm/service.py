@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, TypeVar
@@ -84,8 +85,7 @@ class ModelChain:
                         continue
                     now = datetime.now(UTC)
                     detail = str(error).lower()
-                    daily = ("daily" in detail or "per_day" in detail or "per day" in detail
-                             or "tokens per day" in detail or "requests per day" in detail)
+                    daily = bool(re.search(r"daily|per[ _-]?day|\b(?:rpd|tpd)\b", detail))
                     if transient or daily or status in {401, 403, 429} or "quota" in detail:
                         until = (datetime.combine(now.date() + timedelta(days=1), time(), UTC)
                                  if daily else now + timedelta(seconds=60))
